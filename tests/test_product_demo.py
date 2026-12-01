@@ -216,7 +216,7 @@ def test_durable_demo_blocks_external_dispatch_but_keeps_internal_inbox(tmp_path
             assert smtp.messages == []
             inbox = service.list_inbox(principal)
             assert inbox["total"] == baseline + 1
-            assert "Prueba de notificación" in {item["title"] for item in inbox["items"]}
+            assert "Test notification" in {item["title"] for item in inbox["items"]}
             repeated = process_notifications(settings)
             assert repeated["delivered"] == repeated["suppressed"] == 0
             assert smtp.connections == 0

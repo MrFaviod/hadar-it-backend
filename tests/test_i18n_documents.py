@@ -278,7 +278,7 @@ def test_operational_result_message_follows_the_requester_locale(catalog: Catalo
         english = operational_summary(
             session, identity, catalog.settings, principal, source="agent"
         )
-        identity.update_preferences(principal, locale=None)
+        identity.update_preferences(principal, locale="es")
         spanish = operational_summary(
             session, identity, catalog.settings, principal, source="agent"
         )

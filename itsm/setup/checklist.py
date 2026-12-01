@@ -107,7 +107,7 @@ def _status(
     if requirement_id == "ai_explicit":
         ai = observations.get("ai") or {}
         if ai.get("pending"):
-            return {"status": "pending", "evidence": "AI was explicitly deferred"}
+            return {"status": "postponed", "evidence": "AI was explicitly deferred"}
         if section_status == GREEN and (receipt or {}).get("capability") == "verified":
             return {
                 "status": GREEN,
@@ -190,8 +190,14 @@ def build_checklist(
         postponable = mode in requirement.postponable
         status = resolved["status"]
         accepted_risk = bool(resolved.get("acceptedRisk"))
-        satisfied = status in _PASSING or (
-            requirement.id == "backup_policy_declared" and (accepted_risk or status == DECLARED)
+        satisfied = (
+            status in _PASSING
+            # A deferred AI step is the operator's explicit choice (contract D1):
+            # it stays visible as ``postponed`` and does not block the close.
+            or (requirement.id == "ai_explicit" and status == "postponed")
+            or (
+                requirement.id == "backup_policy_declared" and (accepted_risk or status == DECLARED)
+            )
         )
         blocking = required and not satisfied
         items.append(

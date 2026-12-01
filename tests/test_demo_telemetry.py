@@ -288,7 +288,10 @@ def test_init_seeds_synthetic_nodes_but_leaves_the_exporter_unconfigured(
     # Every seeded server carries the synthetic node check; the exporter itself
     # stays unconfigured until the operator opts in.
     assert {"Hipervisor Norte · DEMO", "Hipervisor Sur · DEMO"} <= {row[0] for row in rows}
-    assert [row[1:] for row in rows] == [(1, "node", "backend:8000", None)] * len(rows)
+    # The stored target is the asset's own address; the scrape host is separate.
+    assert all(row[1:3] == (1, "node") and row[3].endswith(":9100") for row in rows)
+    assert all(row[3] != "backend:8000" for row in rows)
+    assert all(row[4] is None for row in rows)
 
 
 def test_setup_refuses_unmarked_database_before_any_change(tmp_path: Path) -> None:

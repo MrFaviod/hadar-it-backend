@@ -1271,3 +1271,93 @@ def test_typed_system_tools_are_registered_for_agents_and_mcp() -> None:
     }
     assert set(RUNTIME_TOOLS) == expected
     assert expected <= set(MCP_TOOLS)
+
+
+def test_provider_models_announce_the_endpoint_listing(
+    seed: Seeded,
+    open_client: Callable[[Settings], TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from itsm.agent_integrations.providers import DiscoveredModel, ProviderProbe
+
+    settings = seed.settings.model_copy(
+        update={"agent_openai_base_url": "https://gateway.example/v1/"}
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-provider-models")
+    seen: dict[str, object] = {}
+
+    async def fake_discover(base_url: str, api_key: str, **kwargs: object) -> ProviderProbe:
+        seen["base_url"] = base_url
+        seen["api_key"] = api_key
+        seen["allow_private"] = kwargs.get("allow_private")
+        seen["timeout"] = kwargs.get("timeout")
+        return ProviderProbe(
+            "ok",
+            (
+                DiscoveredModel("gpt-4o-mini"),
+                DiscoveredModel("o3-mini"),
+                DiscoveredModel("gpt-4o-mini"),
+                DiscoveredModel("not a model id"),
+            ),
+        )
+
+    monkeypatch.setattr("itsm.system.providers.discover_provider_models", fake_discover)
+    client = open_client(settings)
+    headers = login(client, settings, "root.super")
+    response = client.get(
+        f"{settings.api_prefix}/system/providers/models?provider=openai", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"provider": "openai", "models": ["gpt-4o-mini", "o3-mini"]}
+    assert seen["base_url"] == "https://gateway.example/v1"
+    assert seen["api_key"] == "sk-test-provider-models"
+    assert seen["allow_private"] is True
+    assert float(seen["timeout"]) <= 3.0
+    assert "sk-test-provider-models" not in response.text
+
+    admin_client = open_client(settings)
+    denied = admin_client.get(
+        f"{settings.api_prefix}/system/providers/models?provider=openai",
+        headers=login(admin_client, settings, "ana.admin"),
+    )
+    assert denied.status_code == 403, denied.text
+
+    unknown = client.get(
+        f"{settings.api_prefix}/system/providers/models?provider=azure", headers=headers
+    )
+    assert unknown.status_code == 422, unknown.text
+
+
+def test_provider_models_answer_empty_when_the_provider_cannot_be_read(
+    seed: Seeded,
+    open_client: Callable[[Settings], TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from itsm.agent_integrations.providers import ProviderProbe
+
+    settings = seed.settings
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    client = open_client(settings)
+    headers = login(client, settings, "root.super")
+    path = f"{settings.api_prefix}/system/providers/models?provider=openai"
+    missing = client.get(path, headers=headers)
+    assert missing.status_code == 200, missing.text
+    assert missing.json() == {"provider": "openai", "models": []}
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-provider-models")
+
+    async def unauthorized(base_url: str, api_key: str, **kwargs: object) -> ProviderProbe:
+        return ProviderProbe("unauthorized", ())
+
+    monkeypatch.setattr("itsm.system.providers.discover_provider_models", unauthorized)
+    rejected = client.get(path, headers=headers)
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json() == {"provider": "openai", "models": []}
+
+    async def broken(base_url: str, api_key: str, **kwargs: object) -> ProviderProbe:
+        raise RuntimeError("provider exploded")
+
+    monkeypatch.setattr("itsm.system.providers.discover_provider_models", broken)
+    failed = client.get(path, headers=headers)
+    assert failed.status_code == 200, failed.text
+    assert failed.json() == {"provider": "openai", "models": []}

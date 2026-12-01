@@ -468,6 +468,26 @@ def test_label_sheet_uses_a4_21_preset_geometry():
     assert html.count('class="label-page"') == 2
 
 
+def test_label_prints_the_quick_code_instead_of_the_permanent_uuid():
+    identifier = str(uuid.uuid4())
+    item = asset(identifier, "Router", "AF00026")
+    html = compose_document(
+        inventory_template(),
+        context(assets=[item], rows=[], columns=[], images={}),
+        labels=label([item]),
+    ).html
+    assert 'class="label-code">AF00026' in html
+    assert 'class="label-id"' not in html
+
+    only_id = compose_document(
+        inventory_template(),
+        context(assets=[item], rows=[], columns=[], images={}),
+        labels=label([item], fields=["name", "id"]),
+    ).html
+    assert 'class="label-id"' in only_id
+    assert identifier in only_id
+
+
 @pytest.mark.parametrize(
     ("format_id", "page"),
     [("roll-50x30", "size: 50mm 30mm;"), ("roll-80x50", "size: 80mm 50mm;")],
@@ -576,12 +596,20 @@ def test_labels_render_logo_id_code_name_qr_and_selected_fields_tolerantly():
     html = composition.html
 
     assert 'src="resource://logo.png"' in html
-    assert first in html and "AF00026" in html and "Router" in html
+    assert "AF00026" in html and "Router" in html
+    assert first not in html, "the quick code replaces the unreadable UUID on the label"
     assert "Sede: Sede central" in html
     assert "Ubicación: Planta 1" in html
     assert "Número de serie: SN-1" in html
     assert html.count("<svg") == 1  # the second label tolerates a missing QR
     assert "AF00027" in html
+    # Without a quick code the permanent id is still available as the identifier.
+    id_only = compose_document(
+        inventory_template(),
+        context(assets=[assets[0]], rows=[], columns=[], images={}),
+        labels=label([assets[0]], fields=["id"]),
+    )
+    assert first in id_only.html
 
 
 def test_labels_without_assets_render_an_honest_empty_sheet():

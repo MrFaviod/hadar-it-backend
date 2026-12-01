@@ -189,6 +189,22 @@ def _cell(value: Any, document: DocumentLocale | None = None) -> str:
     return text if text else "—"
 
 
+def _table_cell(
+    value: Any, column: Mapping[str, str], document: DocumentLocale | None = None
+) -> str:
+    """One table cell; a permanent id is abbreviated and keeps the full value.
+
+    Printing a full UUID in a column breaks the row into two lines and makes the
+    table unreadable. The whole identifier remains in the markup for anyone who
+    inspects or copies the row.
+    """
+    if column.get("key") == "id" and isinstance(value, str) and len(value) > 12:
+        short = _escape(value[:8] + "…", 40, document)
+        full = _escape(value, 80)
+        return f'<span title="{full}">{short}</span>'
+    return _cell(value, document)
+
+
 def _context_document(context: Mapping[str, Any]) -> DocumentLocale:
     """The document locale carried by a validated context; Spanish by default."""
     raw = context.get("locale")
@@ -646,7 +662,8 @@ def _table_block(
             parts.extend(
                 "<tr>"
                 + "".join(
-                    f"<td>{_cell(row.get(column['key']), document)}</td>" for column in columns
+                    f"<td>{_table_cell(row.get(column['key']), column, document)}</td>"
+                    for column in columns
                 )
                 + "</tr>"
                 for row in chunk
@@ -1058,6 +1075,10 @@ def _label_cell(
         content.append(f'<img class="label-logo" src="resource://{logo_key}" alt="">')
     for field in fields:
         if field in {"logo", "qr"}:
+            continue
+        # A label carries one identifier: the permanent UUID is unreadable at
+        # 70 mm and the quick code already identifies the asset in the field.
+        if field == "id" and "code" in fields and asset.get("quickCode"):
             continue
         content.append(_label_field_html(field, asset, document))
     text_html = f'<td class="label-text">{"".join(content)}</td>'

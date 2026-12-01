@@ -26,6 +26,7 @@ from itsm.system.providers import (
     CLASSIFICATIONS,
     MAINTENANCE_WINDOWS,
     ProviderSelectionError,
+    announced_models,
     effective_selection,
     persisted_selection,
     provider_descriptors,
@@ -378,6 +379,13 @@ class SystemService:
             "selection": selection_payload(selection),
             "providers": provider_descriptors(),
         }
+
+    async def provider_models(self, principal: Principal, provider: str) -> dict[str, Any]:
+        """Announce the models the provider serves; empty when it does not answer."""
+        with self._session_factory() as session:
+            self._authorize(session, principal, "system.view", "system:providers")
+        models = await announced_models(provider, self._settings)
+        return {"provider": provider, "models": models}
 
     def providers(self, principal: Principal) -> dict[str, Any]:
         with self._session_factory() as session:

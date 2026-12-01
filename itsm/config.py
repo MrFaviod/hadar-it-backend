@@ -198,8 +198,14 @@ class Settings(BaseSettings):
     # never construct a limiter, so these values cannot change their behaviour.
     # ``trusted_proxy`` is the single opt-in for honouring ``X-Forwarded-For``:
     # without it the header is attacker-controlled and ignored.
-    demo_rate_limit_per_minute: int = Field(default=180, ge=1, le=100_000)
-    demo_rate_limit_burst: int = Field(default=60, ge=1, le=100_000)
+    # A single asset view costs roughly a dozen API reads (asset, catalog,
+    # history and one panel per section), so a person opening several records
+    # in a row exhausted the old 60/180 pair and saw "Demasiados intentos" on
+    # four panels at once. These defaults size the bucket for normal human
+    # navigation (about fifteen consecutive asset views) while still capping a
+    # runaway client at ten requests per second.
+    demo_rate_limit_per_minute: int = Field(default=600, ge=1, le=100_000)
+    demo_rate_limit_burst: int = Field(default=240, ge=1, le=100_000)
     demo_login_rate_per_minute: int = Field(default=10, ge=1, le=10_000)
     demo_login_rate_burst: int = Field(default=5, ge=1, le=10_000)
     demo_max_request_body_bytes: int = Field(default=1024 * 1024, ge=1024, le=64 * 1024 * 1024)

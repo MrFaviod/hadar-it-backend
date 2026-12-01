@@ -88,7 +88,11 @@ def test_warranty_expiry_receipt_queries_preferences_and_history(
     history = client.get(f"/api/v1/assets/{asset['id']}/history").json()["items"]
     assert sum(h["action"] == "warranty_updated" for h in history) == 3
     assert client.delete(f"/api/v1/assets/{asset['id']}/warranty", headers=auth).status_code == 204
-    assert client.get(f"/api/v1/assets/{asset['id']}/warranty").status_code == 404
+    # An asset without coverage is a normal state: 200 with a null body, so the
+    # asset view can say "Sin garantía" without a 404 in the console.
+    empty = client.get(f"/api/v1/assets/{asset['id']}/warranty")
+    assert empty.status_code == 200
+    assert empty.json() is None
 
 
 def test_warranty_rejects_foreign_receipt_dates_and_unselected_asset_changes(
@@ -108,7 +112,7 @@ def test_warranty_rejects_foreign_receipt_dates_and_unselected_asset_changes(
     for data in invalid:
         response = client.put(f"/api/v1/assets/{asset['id']}/warranty", json=data, headers=auth)
         assert response.status_code == 422, response.text
-        assert client.get(f"/api/v1/assets/{asset['id']}/warranty").status_code == 404
+        assert client.get(f"/api/v1/assets/{asset['id']}/warranty").json() is None
         assert client.get(f"/api/v1/assets/{asset['id']}/history").json() == before
         assert client.get(f"/api/v1/assets/{asset['id']}").json() == asset
 

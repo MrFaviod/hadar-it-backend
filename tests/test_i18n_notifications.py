@@ -123,6 +123,7 @@ def test_two_recipients_receive_the_same_alert_in_their_own_language(
         h = harness(monitoring_secrets={SMTP_SECRET: _smtp_url(smtp.server_address[1])})
         with h.session() as session:
             admin, notifications = _prepare(h, session)
+            IdentityService(session, h.settings).update_preferences(admin, locale="es")
             operator = h.principal(session, "operator")
             IdentityService(session, h.settings).update_preferences(operator, locale="en")
             channel = notifications.save_channel(
@@ -224,7 +225,7 @@ def test_sample_notification_is_localized_for_the_tester(harness: Any) -> None:
         identity.update_preferences(admin, locale="en")
         notifications.test_channel(admin, DEFAULT_CHANNEL_ID)
         session.commit()
-        identity.update_preferences(admin, locale=None)
+        identity.update_preferences(admin, locale="es")
         notifications.test_channel(admin, DEFAULT_CHANNEL_ID)
         session.commit()
 

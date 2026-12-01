@@ -62,7 +62,11 @@ class WarrantyService:
         self.inventory.get(principal, asset_id)
         row = self._session.get(Warranty, asset_id)
         if row is None:
-            raise NotFound("warranty not found", key="api.workflows.warranty_not_found")
+            # A missing record is the normal case for most assets, not an error.
+            # The endpoint answers 200 with a JSON null so a person browsing the
+            # inventory never sees a 404 in the console for an asset without
+            # coverage; the asset lookup above still rejects unknown assets.
+            return None
         return self._view(row, self.preferences(principal)["expiringDays"])
 
     def list(self, principal, *, coverage=None, offset=0, limit=100):

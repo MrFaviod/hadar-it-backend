@@ -17,6 +17,7 @@ from typing import Final
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from itsm.agent_integrations.providers import discover_provider_models
 from itsm.config import Settings
 from itsm.system.models import SystemProviderSettings
 
@@ -36,6 +37,14 @@ PROVIDER_CATALOG: Final[dict[str, dict[str, object]]] = {
 }
 PROVIDER_IDS: Final[tuple[str, ...]] = tuple(PROVIDER_CATALOG)
 MODEL_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$")
+#: Public models listing of each catalog provider. ``openai`` honours the
+#: operator's OpenAI-compatible gateway; ``anthropic`` has no such setting.
+PROVIDER_BASE_URLS: Final[dict[str, str]] = {
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+}
+#: A selection screen is a read; it never waits for a slow provider.
+PROVIDER_DISCOVERY_TIMEOUT: Final[float] = 3.0
 
 
 class ProviderSelectionError(ValueError):
@@ -73,11 +82,61 @@ def parse_agent_model(value: str) -> tuple[str, str] | None:
 
 
 def credential_configured(provider: str, environ: Mapping[str, str] | None = None) -> bool:
+    return credential_value(provider, environ) is not None
+
+
+def credential_value(provider: str, environ: Mapping[str, str] | None = None) -> str | None:
+    """First configured environment credential, or ``None``.
+
+    Only discovery uses the value; the descriptor payload exposes the variable
+    names and whether one is set, never the secret.
+    """
     values = os.environ if environ is None else environ
     entry = PROVIDER_CATALOG.get(provider)
     if entry is None:
-        return False
-    return any(bool(values.get(name)) for name in entry["credentialEnv"])  # type: ignore[union-attr]
+        return None
+    for name in entry["credentialEnv"]:  # type: ignore[union-attr]
+        value = values.get(name)
+        if value:
+            return value
+    return None
+
+
+def provider_base_url(provider: str, settings: Settings) -> str:
+    """Models listing endpoint of one catalog provider."""
+    if provider == "openai" and settings.agent_openai_base_url:
+        return settings.agent_openai_base_url.rstrip("/")
+    return PROVIDER_BASE_URLS[provider]
+
+
+async def announced_models(
+    provider: str,
+    settings: Settings,
+    *,
+    environ: Mapping[str, str] | None = None,
+    timeout: float = PROVIDER_DISCOVERY_TIMEOUT,
+) -> list[str]:
+    """Model ids the provider itself announces at ``GET /models``.
+
+    A missing credential, an unreachable endpoint, a rejected key or a
+    malformed listing all answer an empty list: the selection screen keeps the
+    free-text field instead of failing the read.
+    """
+    credential = credential_value(provider, environ)
+    if credential is None:
+        return []
+    try:
+        probe = await discover_provider_models(
+            provider_base_url(provider, settings),
+            credential,
+            allow_private=True,
+            timeout=timeout,
+        )
+    except Exception:  # a read-only announcement never raises
+        return []
+    if probe.code != "ok":
+        return []
+    return sorted({entry.id for entry in probe.models if MODEL_PATTERN.fullmatch(entry.id)})
 
 
 def provider_descriptors(environ: Mapping[str, str] | None = None) -> list[dict[str, object]]:

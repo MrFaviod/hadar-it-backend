@@ -2305,9 +2305,21 @@ class MonitoringService:
         if not (acknowledged or recovered) and self._silenced(alert, silences, now):
             return False
         assets = self._asset_index([alert.asset_id])
-        name = assets.get(alert.asset_id, (alert.labels.get("asset_name") or "", ""))[0]
-        asset_label = name or alert.asset_id
-        title = f"{alert.alert_name} — {asset_label}"[:160]
+        name = assets.get(alert.asset_id, (None, ""))[0] or alert.labels.get("asset_name")
+        asset_label = (name or "").strip()
+        if asset_label:
+            title_key = "api.monitoring.alert.title"
+            title_params: dict[str, object] = {
+                "alert": alert.alert_name,
+                "asset": asset_label,
+            }
+            title = f"{alert.alert_name} — {asset_label}"[:160]
+        else:
+            # Never expose the inventory UUID: the key localizes the unnamed case
+            # for each recipient, and the plain text keeps the source language.
+            title_key = "api.monitoring.alert.title_unnamed"
+            title_params = {"alert": alert.alert_name}
+            title = f"{alert.alert_name} — Activo sin nombre"[:160]
         if alert.summary:
             body_key, body_params = "api.monitoring.alert.summary", {"summary": alert.summary}
         elif alert.description:
@@ -2333,8 +2345,8 @@ class MonitoringService:
             body=body,
             message={
                 "title": {
-                    "key": "api.monitoring.alert.title",
-                    "params": {"alert": alert.alert_name, "asset": asset_label},
+                    "key": title_key,
+                    "params": title_params,
                 },
                 "body": {"key": body_key, "params": body_params},
             },

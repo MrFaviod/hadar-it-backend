@@ -284,7 +284,7 @@ def test_language_pack_install_lists_pt_br_and_serves_catalogs(env: Env) -> None
     assert messages["api.error.not_found"] == "Não encontrado."
     # Keys the pack does not define fall back through the documented chain; the
     # bundle reports the chain instead of duplicating the default catalog.
-    assert env.bundle("pt-BR").json()["fallback"] == ["pt-BR", "es"]
+    assert env.bundle("pt-BR").json()["fallback"] == ["pt-BR", "en", "es"]
 
     docs = env.client.get(
         f"{API}/i18n/docs", params={"locale": "pt-BR", "topic": "licenses"}, headers=headers
@@ -402,17 +402,17 @@ def test_uninstalled_pack_preference_falls_back_to_the_installed_chain(env: Env)
     assert envelope.status_code == 200, envelope.text
     body = envelope.json()
     assert body["preferences"]["locale"] == "pt-br"
-    assert body["locale"] == "es"
-    assert body["installation"]["defaultLocale"] == "es"
+    assert body["locale"] == "en"
+    assert body["installation"]["defaultLocale"] == "en"
 
     missing_doc = env.client.get(f"{API}/i18n/docs", params={"locale": "pt-BR", "topic": "missing"})
     assert missing_doc.status_code == 404, missing_doc.text
     error = missing_doc.json()["error"]
-    assert error["message"] == "No hay documentación para missing en pt-BR."
+    assert error["message"] == "No documentation for missing in pt-BR."
     assert error["key"] == "api.i18n.unknown_doc_topic"
 
     with Session(env.harness.engine) as session:
-        assert recipient_locales(session, [identity_id]) == {identity_id: "es"}
+        assert recipient_locales(session, [identity_id]) == {identity_id: "en"}
 
     env.install(pack_package(manifest=parent_pack_manifest(), catalogs={"pt": PT_CATALOG}), headers)
     assert env.module("pack-pt")["version"] == "1.0.0"

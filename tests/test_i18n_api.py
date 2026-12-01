@@ -66,7 +66,7 @@ def test_locales_endpoint_is_public_and_reports_the_core_catalogs(env) -> None:
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["revision"] == 0
-    assert payload["defaultLocale"] == "es"
+    assert payload["defaultLocale"] == "en"
     assert payload["formats"] == {"timezone": "America/Asuncion", "currency": "PYG"}
     assert {entry["tag"] for entry in payload["locales"]} == {"es", "en"}
     spanish = next(entry for entry in payload["locales"] if entry["tag"] == "es")
@@ -86,7 +86,7 @@ def test_bundle_serves_both_locales_with_etag_revalidation(env) -> None:
     body = spanish.json()
     assert body["locale"] == "es"
     assert body["revision"] == 0
-    assert body["fallback"] == ["es"]
+    assert body["fallback"] == ["es", "en"]
     assert body["overrides"] == {}
     assert body["messages"]["api.error.not_found"] == "No encontrado."
     etag = spanish.headers["etag"]
@@ -159,14 +159,14 @@ def test_user_preference_persists_across_sessions_and_is_per_user(env) -> None:
     assert client.post(f"{API}/auth/logout", headers=headers).status_code == 200
     response = login(client, "bea.admin", SECOND_PASSWORD)
     assert response.status_code == 200, response.text
-    assert response.json()["locale"] == "es"
+    assert response.json()["locale"] == "en"
     assert response.json()["preferences"] == {"locale": None}
 
 
 def test_anonymous_accept_language_selects_the_error_locale(env) -> None:
     client, _ = env
 
-    spanish = client.get(f"{API}/auth/me")
+    spanish = client.get(f"{API}/auth/me", headers={"Accept-Language": "es"})
     assert spanish.status_code == 401
     assert spanish.json()["error"]["key"] == "api.auth.authentication_required"
     assert spanish.json()["error"]["message"] == "Se requiere autenticación."
@@ -244,10 +244,10 @@ def test_settings_require_system_configure_and_validate_installation_values(env)
         "SELECT session_minutes, default_locale, timezone, currency"
         " FROM identity_security_settings WHERE id = 1"
     )
-    assert stored == [(480, "es", "America/Asuncion", "PYG")]
+    assert stored == [(480, "en", "America/Asuncion", "PYG")]
 
     unchanged = client.get(f"{API}/i18n/locales").json()
-    assert unchanged["defaultLocale"] == "es"
+    assert unchanged["defaultLocale"] == "en"
     assert unchanged["formats"] == {"timezone": "America/Asuncion", "currency": "PYG"}
 
 
@@ -266,7 +266,7 @@ def test_preference_patch_requires_csrf_and_leaves_the_preference_unchanged(env)
     current = client.get(f"{API}/auth/me")
     assert current.status_code == 200, current.text
     assert current.json()["preferences"] == {"locale": None}
-    assert current.json()["locale"] == "es"
+    assert current.json()["locale"] == "en"
 
 
 def test_validation_envelope_is_localized_with_key_and_params(env) -> None:
@@ -416,7 +416,7 @@ def test_public_i18n_endpoints_stay_open_in_demo_mode(
             os.environ[RELEASE_MODE_ENV] = previous
 
     assert locales.status_code == 200, locales.text
-    assert locales.json()["defaultLocale"] == "es"
+    assert locales.json()["defaultLocale"] == "en"
     assert bundle.status_code == 200, bundle.text
     assert bundle.json()["messages"]["api.error.not_found"] == "Not found."
     assert settings_write.status_code == 401, settings_write.text
@@ -454,7 +454,7 @@ def test_accept_language_exclusion_reaches_the_http_error_locale(env) -> None:
     )
 
     assert response.status_code == 401
-    assert response.json()["error"]["message"] == "Se requiere autenticación."
+    assert response.json()["error"]["message"] == "Authentication required."
 
 
 def test_bundle_etag_and_fallback_change_with_the_default_locale(env) -> None:
@@ -464,7 +464,7 @@ def test_bundle_etag_and_fallback_change_with_the_default_locale(env) -> None:
 
     before = client.get(f"{API}/i18n/bundle", params={"locale": "es"})
     assert before.status_code == 200, before.text
-    assert before.json()["fallback"] == ["es"]
+    assert before.json()["fallback"] == ["es", "en"]
     etag = before.headers["etag"]
 
     updated = client.put(

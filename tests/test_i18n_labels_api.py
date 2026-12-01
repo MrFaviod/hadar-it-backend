@@ -71,8 +71,12 @@ def asset_body(**values: Any) -> dict[str, Any]:
     return payload
 
 
-def create_asset(client: TestClient, auth: dict[str, str], **values: Any) -> dict[str, Any]:
-    response = client.post(f"{API}/assets", json=asset_body(**values), headers=headers(auth))
+def create_asset(
+    client: TestClient, auth: dict[str, str], *, language: str | None = None, **values: Any
+) -> dict[str, Any]:
+    response = client.post(
+        f"{API}/assets", json=asset_body(**values), headers=headers(auth, language)
+    )
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -116,7 +120,7 @@ def test_locale_map_round_trip_resolves_the_request_locale(
             "final": False,
             "active": True,
         },
-        headers=auth,
+        headers=headers(auth, "es"),
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["label"] == "En mantenimiento"
@@ -175,7 +179,7 @@ def test_categories_resolve_by_any_locale_label(
     api: tuple[TestClient, dict[str, str]],
 ) -> None:
     client, auth = api
-    notebooks = category_of(config(client, auth), "notebooks")
+    notebooks = category_of(config(client, auth, "es"), "notebooks")
     updated = client.put(
         f"{API}/inventory/config/categories/notebooks",
         json={
@@ -187,7 +191,7 @@ def test_categories_resolve_by_any_locale_label(
     )
     assert updated.status_code == 200, updated.text
 
-    assert category_of(config(client, auth), "notebooks")["label"] == "Portátiles"
+    assert category_of(config(client, auth, "es"), "notebooks")["label"] == "Portátiles"
     assert category_of(config(client, auth, "en"), "notebooks")["label"] == "Laptops"
     # The stored category text is never rewritten; both locale labels resolve to
     # the same catalog row, so its local transition rule applies to each of them.
@@ -271,7 +275,7 @@ def test_relationship_types_accept_strings_and_locale_maps(
             "forwardLabel": {"es": "Replica a", "en": "Mirrors"},
             "inverseLabel": {"es": "Replicado por", "en": "Mirrored by"},
         },
-        headers=auth,
+        headers=headers(auth, "es"),
     )
     assert mapped.status_code == 201, mapped.text
     assert mapped.json()["key"] == "mirrors"
@@ -287,7 +291,7 @@ def test_relationship_types_accept_strings_and_locale_maps(
     patched = client.patch(
         f"{API}/relationship-types/mirrors",
         json={"forwardLabel": "Se replica en"},
-        headers=auth,
+        headers=headers(auth, "es"),
     )
     assert patched.status_code == 200, patched.text
     assert patched.json()["forwardLabel"] == "Se replica en"
@@ -314,7 +318,7 @@ def test_fixed_state_ids_gain_localized_labels_without_changing_ids(
     api: tuple[TestClient, dict[str, str]],
 ) -> None:
     client, auth = api
-    asset = create_asset(client, auth, status="maintenance")
+    asset = create_asset(client, auth, language="es", status="maintenance")
     assert asset["status"] == "maintenance"
     assert asset["statusLabel"] == "En mantenimiento"
 
@@ -323,7 +327,9 @@ def test_fixed_state_ids_gain_localized_labels_without_changing_ids(
     assert english.json()["status"] == "maintenance"
     assert english.json()["statusLabel"] == "Under maintenance"
 
-    intervention = client.post(f"{API}/interventions", json={"assetId": asset["id"]}, headers=auth)
+    intervention = client.post(
+        f"{API}/interventions", json={"assetId": asset["id"]}, headers=headers(auth, "es")
+    )
     assert intervention.status_code == 201, intervention.text
     assert intervention.json()["type"] == "corrective"
     assert intervention.json()["typeLabel"] == t("api.interventions.type.corrective", "es")
@@ -332,7 +338,7 @@ def test_fixed_state_ids_gain_localized_labels_without_changing_ids(
     incident = client.post(
         f"{API}/incidents",
         json={"primaryAssetId": asset["id"], "description": "No enciende"},
-        headers=auth,
+        headers=headers(auth, "es"),
     )
     assert incident.status_code == 201, incident.text
     assert incident.json()["priorityLabel"] == t("api.interventions.priority.normal", "es")
@@ -341,7 +347,7 @@ def test_fixed_state_ids_gain_localized_labels_without_changing_ids(
     plan = client.post(
         f"{API}/maintenance/plans",
         json={"assetId": asset["id"], "dueOn": "2026-05-01"},
-        headers=auth,
+        headers=headers(auth, "es"),
     )
     assert plan.status_code == 201, plan.text
     assert plan.json()["status"] == "active"

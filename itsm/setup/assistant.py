@@ -406,6 +406,32 @@ async def _with_client(
         await client.aclose()
 
 
+async def discover_models(
+    *,
+    settings: SetupSettings,
+    base_url: str,
+    api_key: str,
+    timeout: float = PROBE_TIMEOUT_SECONDS,
+) -> list[str]:
+    """List the provider's model ids for the wizard; nothing is stored."""
+
+    policy = endpoint_policy(settings)
+    discovery = await discover_provider_models(
+        base_url,
+        api_key,
+        allow_private=policy,
+        timeout=min(timeout, 10.0),
+    )
+    if discovery.code != "ok":
+        raise AssistantError(
+            _DISCOVERY_DIAGNOSTICS.get(discovery.code, DIAGNOSTIC_PROVIDER_UNREACHABLE)
+        )
+    models = sorted({entry.id for entry in discovery.models})
+    if not models:
+        raise AssistantError(DIAGNOSTIC_PROVIDER_UNREACHABLE)
+    return models
+
+
 async def probe_provider(
     *,
     settings: SetupSettings,
@@ -539,6 +565,7 @@ __all__ = [
     "ToolProbe",
     "ask_provider",
     "diagnostic_for",
+    "discover_models",
     "endpoint_policy",
     "key_fingerprint",
     "normalize_endpoint",

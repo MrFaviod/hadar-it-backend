@@ -706,6 +706,7 @@
   "api.monitoring.alert.severity": "Severidad {severity}",
   "api.monitoring.alert.summary": "{summary}",
   "api.monitoring.alert.title": "{alert} — {asset}",
+  "api.monitoring.alert.title_unnamed": "{alert} — Activo sin nombre",
   "api.monitoring.alert_already_linked": "La alerta ya está vinculada a otro incidente.",
   "api.monitoring.alert_asset_not_inventory": "La alerta hace referencia a un activo que no está en el inventario.",
   "api.monitoring.alert_entry_object": "Cada alerta debe ser un objeto.",

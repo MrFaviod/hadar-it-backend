@@ -131,6 +131,24 @@ class AiConfigureResponse(BaseModel):
     discovered_models: int | None = None
 
 
+class AiModelsRequest(BaseModel):
+    """Provider endpoint and one credential for the model listing; no model id."""
+
+    base_url: str = Field(min_length=1, max_length=500)
+    api_key: SecretStr | None = Field(default=None, max_length=2048)
+    credential_reference: str | None = Field(
+        default=None,
+        max_length=128,
+        validation_alias=AliasChoices("credential_reference", "credential"),
+    )
+
+
+class AiModelsResponse(BaseModel):
+    """Detected model ids, unique and sorted; nothing else leaves the probe."""
+
+    models: list[str] = Field(default_factory=list)
+
+
 class AssistantAskRequest(BaseModel):
     """One bounded question for the read-only bootstrap assistant."""
 
@@ -146,9 +164,16 @@ class AssistantAnswerResponse(BaseModel):
 
 
 class StorageCheckRequest(BaseModel):
-    """One candidate database URL; treated as a secret so it is never logged."""
+    """One candidate database URL; empty means the deployment's own database."""
 
-    database_url: SecretStr = Field(min_length=1, max_length=2048)
+    database_url: SecretStr | None = Field(default=None, max_length=2048)
+
+
+class StorageStatusResponse(BaseModel):
+    """Whether the deployment already names a database; never the URL itself."""
+
+    configured: bool
+    engine: str | None = None
 
 
 class StorageProbe(BaseModel):

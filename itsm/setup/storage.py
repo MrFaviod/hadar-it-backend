@@ -114,6 +114,21 @@ def _engine_label(raw_url: str) -> tuple[str, str]:
     return url.render_as_string(hide_password=False), label
 
 
+def configured_engine(raw_url: str) -> str | None:
+    """Map a deployment URL driver to its engine label, or ``None``."""
+
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ArgumentError
+
+    if not isinstance(raw_url, str) or not raw_url.strip():
+        return None
+    try:
+        url = make_url(raw_url.strip())
+    except ArgumentError, ValueError:
+        return None
+    return ENGINE_LABELS.get(url.drivername)
+
+
 def _connect_args(drivername: str) -> dict[str, Any]:
     if drivername == "sqlite":
         return {"timeout": PROBE_TIMEOUT_SECONDS}

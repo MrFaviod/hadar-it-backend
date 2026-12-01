@@ -11,7 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from itsm.i18n.catalog import DEFAULT_LOCALE, resolve_installed_locale
+from itsm.i18n.catalog import (
+    INSTALLATION_DEFAULT_LOCALE,
+    resolve_installed_locale,
+)
 from itsm.i18n.formats import is_valid_currency, is_valid_timezone
 
 if TYPE_CHECKING:
@@ -23,7 +26,7 @@ DEFAULT_CURRENCY = "PYG"
 
 @dataclass(frozen=True)
 class InstallationSettings:
-    default_locale: str = DEFAULT_LOCALE
+    default_locale: str = INSTALLATION_DEFAULT_LOCALE
     timezone: str = DEFAULT_TIMEZONE
     currency: str = DEFAULT_CURRENCY
 
@@ -51,7 +54,7 @@ def read_installation_settings(session: Session) -> InstallationSettings:
     if row is None:
         return InstallationSettings()
     return InstallationSettings(
-        default_locale=resolve_installed_locale(row.default_locale) or DEFAULT_LOCALE,
+        default_locale=resolve_installed_locale(row.default_locale) or INSTALLATION_DEFAULT_LOCALE,
         timezone=row.timezone or DEFAULT_TIMEZONE,
         currency=row.currency or DEFAULT_CURRENCY,
     )

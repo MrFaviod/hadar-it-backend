@@ -118,3 +118,13 @@ def test_literal_json_survives_render_with_whitespace_and_pipes() -> None:
     assert placeholder_names(sample) == set()
     assert plural_forms(sample) == (sample,)
     assert render(sample, "en", {"count": 2}) == sample
+
+
+def test_installation_default_is_english_and_spanish_stays_the_source() -> None:
+    """The shown default is English; the source catalog and last fallback stay Spanish."""
+    from itsm.i18n.catalog import DEFAULT_LOCALE, INSTALLATION_DEFAULT_LOCALE
+    from itsm.i18n.settings import InstallationSettings
+
+    assert INSTALLATION_DEFAULT_LOCALE == "en"
+    assert DEFAULT_LOCALE == "es"
+    assert InstallationSettings().default_locale == "en"

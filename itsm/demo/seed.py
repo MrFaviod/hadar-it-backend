@@ -131,13 +131,16 @@ def _configure_node_checks(
     inventory = InventoryService(session, settings, identity=identity, source="internal")
     monitoring = MonitoringService(session, settings, identity=identity, source="internal")
     for asset in node_assets(inventory, principal):
+        # The stored target is what the operator reads. The demo scrape itself is
+        # served by the telemetry endpoint (see telemetry_api.py), so this address
+        # is display-only and never a host the demo reaches.
         monitoring.update_asset(
             principal,
             asset.id,
             {
                 "enabled": True,
                 "checkType": "node",
-                "target": "backend:8000",
+                "target": f"{asset.ip or '192.0.2.10'}:9100",
                 "intervalSeconds": 30,
                 "minimumDurationSeconds": 60,
                 "metrics": list(NODE_METRICS),

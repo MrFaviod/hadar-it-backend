@@ -35,6 +35,9 @@ def create_demo_telemetry_router() -> APIRouter:
 
     @router.get("/targets")
     def targets(request: Request) -> JSONResponse:
+        # The scrape must reach the private Compose backend, so this host is the
+        # real one. It is never shown to the operator: the stored target is the
+        # asset's own address (see seed.py).
         payload = [
             {
                 "targets": ["backend:8000"],

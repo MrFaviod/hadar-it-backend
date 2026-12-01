@@ -22,6 +22,34 @@ COMMON_KEYS = (
 )
 FIELD_TYPES = frozenset({"text", "textarea", "number", "date", "select", "boolean", "url"})
 
+#: Category names the interface already translates when the stored catalog still
+#: carries the seed caption. Reports read like the interface, so the catalog
+#: projection uses the same names instead of printing the raw English seed.
+_DEFAULT_CATEGORY_NAMES = {
+    "notebooks": {"es": "Portátiles", "en": "Laptops"},
+    "switches": {"es": "Conmutadores", "en": "Switches"},
+    "routers": {"es": "Enrutadores", "en": "Routers"},
+    "ups": {"es": "SAI", "en": "UPS"},
+}
+_CATEGORY_NAME_ALIASES = {
+    alias: category
+    for category, names in _DEFAULT_CATEGORY_NAMES.items()
+    for alias in (category, names["es"], names["en"])
+}
+
+
+def default_category_label(label: str, locale: str | None) -> str:
+    """Translate an untouched seed category caption into ``locale``.
+
+    Only the known default captions are mapped; a name the department edited is
+    returned unchanged so a deliberate label is never overwritten.
+    """
+    alias = _CATEGORY_NAME_ALIASES.get(str(label or "").strip().casefold())
+    if alias is None:
+        return label
+    return _DEFAULT_CATEGORY_NAMES[alias].get((locale or "es")[:2].lower(), label)
+
+
 #: Built-in English captions; the Spanish column is the source text (D3/D9).
 _ENGLISH_FIELDS = {
     "serial": "Serial number",
@@ -116,7 +144,7 @@ def installation_catalog() -> dict[str, list[dict[str, Any]]]:
     container = ["containerImage", "containerHost", "containerPorts"]
     category_specs = [
         ("computadoras", "Computadoras", "PC", "Computadora", "monitor", computer),
-        ("notebooks", "Notebooks", "NB", "Notebook", "laptop", computer),
+        ("notebooks", "Portátiles", "NB", "Notebook", "laptop", computer),
         ("servidores", "Servidores", "SER", "Servidor", "server", [*computer, "rack"]),
         (
             "virtualizacion",
@@ -129,10 +157,17 @@ def installation_catalog() -> dict[str, list[dict[str, Any]]]:
         ("docker", "Contenedores Docker", "DCK", "Docker", "box", container),
         ("lxc", "Contenedores LXC", "LXC", "LXC", "box", container),
         ("contenedores", "Contenedores", "CTR", "Contenedor", "box", container),
-        ("switches", "Switches", "SW", "Switch", "network", ["ports", "firmware", "rack", "mac"]),
-        ("routers", "Routers", "RTR", "Router", "network", ["ports", "firmware", "mac"]),
+        (
+            "switches",
+            "Conmutadores",
+            "SW",
+            "Switch",
+            "network",
+            ["ports", "firmware", "rack", "mac"],
+        ),
+        ("routers", "Enrutadores", "RTR", "Router", "network", ["ports", "firmware", "mac"]),
         ("impresoras", "Impresoras", "IMP", "Impresora", "printer", ["firmware", "mac", "ports"]),
-        ("ups", "UPS", "UPS", "UPS", "battery", ["upsCapacity", "batteryLife", "rack"]),
+        ("ups", "SAI", "UPS", "UPS", "battery", ["upsCapacity", "batteryLife", "rack"]),
         (
             "camaras",
             "Cámaras",

@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from itsm.i18n.documents import DocumentLocale, default_document_locale
+from itsm.i18n.labels import state_label
 from itsm.identity.clock import as_utc
 from itsm.identity.service import NotFound, ValidationFailed
 from itsm.inventory.models import Asset
@@ -372,16 +373,39 @@ def select_assets(
     return tuple(selected)
 
 
-def project_asset(view: AssetView, fields: Sequence[str]) -> dict[str, Any]:
+def _visible_status(view: AssetView, document: DocumentLocale | None) -> str:
+    """Lifecycle id rendered in the document language, never the raw code."""
+    if document is None:
+        return view.status
+    return state_label(
+        "api.inventory.lifecycle",
+        view.status,
+        document.locale,
+        default_locale=document.default_locale,
+    )
+
+
+def _visible_category(value: str | None, categories: Mapping[str, str] | None) -> str | None:
+    if value is None:
+        return None
+    return (categories or {}).get(value, value)
+
+
+def project_asset(
+    view: AssetView,
+    fields: Sequence[str],
+    document: DocumentLocale | None = None,
+    categories: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """One asset reduced to the requested wire keys; never the raw ORM row."""
     available: dict[str, Any] = {
         "id": view.id,
         "quickCode": view.quick_code,
         "name": view.name,
-        "category": view.category,
+        "category": _visible_category(view.category, categories),
         "site": view.site,
         "location": view.location,
-        "status": view.status,
+        "status": _visible_status(view, document),
         "responsible": view.responsible,
         "serial": view.serial,
         "brand": view.brand,
@@ -425,22 +449,25 @@ def inventory_table(
     assets: Sequence[AssetView],
     fields: Sequence[str] | None = None,
     document: DocumentLocale | None = None,
+    categories: Mapping[str, str] | None = None,
 ) -> ReportTable:
     selected = _canonical_fields(fields)
+    category_map = categories or {}
     rows = []
     for asset in assets:
-        row = project_asset(asset, selected)
+        row = project_asset(asset, selected, document, category_map)
         row["id"] = asset.id
         rows.append(row)
-    total_cost = sum((asset.cost for asset in assets if asset.cost is not None), Decimal("0"))
-    summary = {
+    summary: dict[str, Any] = {
         "total": len(assets),
-        "cost": str(total_cost.quantize(Decimal("0.01"))),
-        "byStatus": _counts(asset.status for asset in assets),
-        "byCategory": _counts(asset.category for asset in assets),
+        "byStatus": _counts(_visible_status(asset, document) for asset in assets),
+        "byCategory": _counts(_visible_category(asset.category, categories) for asset in assets),
         "bySite": _counts(asset.site for asset in assets),
         "withTechnical": sum(1 for asset in assets if asset.technical),
     }
+    costs = [asset.cost for asset in assets if asset.cost is not None]
+    if costs:
+        summary["cost"] = str(sum(costs, Decimal("0")).quantize(Decimal("0.01")))
     return ReportTable(
         rows=rows,
         columns=columns(selected, document),
@@ -651,6 +678,8 @@ def warranty_table(
         try:
             warranty = warranties.get(principal, asset.id)
         except NotFound:
+            warranty = None
+        if warranty is None:
             if wanted not in (None, "missing"):
                 continue
             rows.append(

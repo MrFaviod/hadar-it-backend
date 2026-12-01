@@ -40,6 +40,7 @@ from itsm.identity.service import (
     ValidationFailed,
 )
 from itsm.interventions.service import InterventionService
+from itsm.inventory.catalog import InventoryCatalog
 from itsm.inventory.models import Asset
 from itsm.inventory.service import InventoryService
 from itsm.reports import composition, qr, rendering
@@ -168,6 +169,7 @@ class Collected:
     labels: dict[str, Any] | None
     document: DocumentLocale
     table: ReportTable
+    categories: dict[str, str]
     qr_urls: dict[str, str]
     images: dict[str, bytes]
     logo: bytes | None
@@ -473,7 +475,10 @@ class ReportService:
             max_assets=self.settings.report_max_assets,
         )
         if family == "inventory":
-            table = inventory_table(assets, fields, document)
+            categories = InventoryCatalog(
+                session, self.settings, identity=identity, locale=document.locale
+            ).visible_labels("categories")
+            table = inventory_table(assets, fields, document, categories)
         elif family == "history":
             interventions = self._interventions or InterventionService(
                 session, self.settings, identity=identity, source="internal"
@@ -514,6 +519,7 @@ class ReportService:
             labels=dump.get("labels"),
             document=document,
             table=table,
+            categories=categories if family == "inventory" else {},
             qr_urls=qr_urls,
             images=images,
             logo=logo,
@@ -546,7 +552,10 @@ class ReportService:
             "title": collected.title,
             "family": collected.family,
             "generatedAt": utcnow().isoformat(),
-            "assets": [project_asset(asset, ASSET_FIELDS) for asset in assets],
+            "assets": [
+                project_asset(asset, ASSET_FIELDS, collected.document, collected.categories)
+                for asset in assets
+            ],
             "rows": table.rows,
             "columns": table.columns,
             "summary": table.summary,
@@ -581,7 +590,9 @@ class ReportService:
     @staticmethod
     def _subset_table(collected: Collected, asset: Any) -> ReportTable:
         if collected.family == "inventory":
-            return inventory_table([asset], collected.fields, collected.document)
+            return inventory_table(
+                [asset], collected.fields, collected.document, collected.categories
+            )
         rows = [row for row in collected.table.rows if row.get("assetId") == asset.id]
         counts: dict[str, int] = {}
         key = "action" if collected.family == "history" else "coverage"
@@ -773,7 +784,15 @@ class ReportService:
                 )
             return {
                 "html": html,
-                "assets": [project_asset(asset, ASSET_FIELDS) for asset in collected.table.assets],
+                "assets": [
+                    project_asset(
+                        asset,
+                        ASSET_FIELDS,
+                        collected.document,
+                        collected.categories,
+                    )
+                    for asset in collected.table.assets
+                ],
                 "rows": collected.table.rows,
                 "columns": collected.table.columns,
                 "summary": collected.table.summary,

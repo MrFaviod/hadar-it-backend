@@ -706,6 +706,7 @@
   "api.monitoring.alert.severity": "Notification body fallback naming the alert severity value.",
   "api.monitoring.alert.summary": "Notification body when the alert carries a probe summary; the text is not translated.",
   "api.monitoring.alert.title": "Notification title for a monitoring alert; {alert} is the rule name and {asset} the target.",
+  "api.monitoring.alert.title_unnamed": "Notification title when the alert's asset has no recorded name; {alert} is the rule name.",
   "api.monitoring.alert_already_linked": "Conflict domain error from the monitoring module: alert is already linked to another incident",
   "api.monitoring.alert_asset_not_inventory": "ValidationFailed domain error from the monitoring module: alert references an asset that is not in inventory",
   "api.monitoring.alert_entry_object": "ValidationFailed domain error from the monitoring module: each alert must be an object",

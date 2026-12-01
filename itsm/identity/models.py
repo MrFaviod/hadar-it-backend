@@ -174,7 +174,7 @@ class IdentitySecuritySettings(IdentityBase):
     session_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=480)
     # Installation i18n defaults. Columns, not seeded rows, so an untouched
     # installation still has no settings row until an administrator saves one.
-    default_locale: Mapped[str] = mapped_column(String(35), nullable=False, default="es")
+    default_locale: Mapped[str] = mapped_column(String(35), nullable=False, default="en")
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="America/Asuncion")
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="PYG")
     updated_at: Mapped[datetime] = mapped_column(

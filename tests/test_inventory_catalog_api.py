@@ -141,6 +141,9 @@ def test_malformed_enums_return_422_without_changing_state(
     signed_in_client, resource, key, payload, error_key
 ):
     client, auth = signed_in_client()
+    # The installation default is English; this contract asserts the Spanish
+    # message the form shows, so the request asks for Spanish explicitly.
+    client.headers.update({"accept-language": "es"})
     config_before = client.get("/api/v1/inventory/config").json()
     assets_before = client.get("/api/v1/assets").json()
     rejected = client.put(f"/api/v1/inventory/config/{resource}/{key}", json=payload, headers=auth)

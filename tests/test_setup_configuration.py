@@ -549,7 +549,7 @@ def test_agent_probe_fails_closed_without_an_operator_destination(
         assert body["receipt"]["capability"] == "unverified"
 
 
-def test_agent_stays_pending_when_ai_was_deferred(
+def test_deferred_ai_is_postponed_and_does_not_block(
     app, store, tmp_path: Path, provider: ProviderFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", API_KEY)
@@ -567,8 +567,10 @@ def test_agent_stays_pending_when_ai_was_deferred(
 
         checklist = client.get(CONFIGURATION_PATH).json()
         items = checklist_by_id(checklist)
-        assert items["ai_explicit"]["status"] == "pending"
+        assert items["ai_explicit"]["status"] == "postponed"
         assert items["ai_explicit"]["required"] is True
+        assert items["ai_explicit"]["blocking"] is False
+        assert "ai_explicit" not in checklist["blocking"]
 
 
 # ---------------------------------------------------------------- postponable
@@ -623,7 +625,9 @@ def test_verify_blocks_while_required_items_are_missing(app, store, tmp_path: Pa
         assert body["error"] == "verification_blocked"
         items = checklist_by_id(body)
         blocking = {item["id"] for item in body["checklist"] if item["blocking"]}
-        assert {"ai_explicit", "worker_ready"} <= blocking
+        assert "worker_ready" in blocking
+        assert "ai_explicit" not in blocking
+        assert items["ai_explicit"]["status"] == "postponed"
         assert items["appearance_decided"]["status"] == "passed"
         assert public_state(store.state_dir)["state"] == "configuring"
         assert post(client, VERIFY_PATH, {}, csrf).status_code == 409

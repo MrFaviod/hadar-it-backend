@@ -1606,9 +1606,14 @@ def overview(store: SetupStore, mode: str) -> dict[str, Any]:
                 "actions": list(plan.actions),
             }
         )
-    built = checklist_module.build_checklist(mode, configuration=record)
+    public = store.public_state()
+    built = checklist_module.build_checklist(
+        mode,
+        configuration=record,
+        observations={"ai": {"pending": bool((public.get("ai") or {}).get("pending"))}},
+    )
     return {
-        "state": store.public_state().get("state"),
+        "state": public.get("state"),
         "mode": mode,
         "sections": sections,
         "checklist": built["checklist"],

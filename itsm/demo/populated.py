@@ -74,10 +74,8 @@ DOCUMENT_TEXT = (
 )
 IMPORT_CSV = (
     "quick_code,name,category,type,status,description\n"
-    "DEMO-101,Punto de acceso recepción · DEMO,routers,Router,in_use,"
-    "Importado por la demostración ficticia.\n"
-    "DEMO-102,Repetidor pasillo · DEMO,routers,Router,in_storage,"
-    "Importado por la demostración ficticia.\n"
+    "DEMO-101,Punto de acceso recepción · DEMO,routers,Router,in_use,\n"
+    "DEMO-102,Repetidor pasillo · DEMO,routers,Router,in_storage,\n"
 )
 
 # key, name, category, type, site index, room index, person index, status, extra
@@ -270,7 +268,7 @@ def populate(
     _relationships(session, settings, identity, inventory, principal, assets)
     _redundancy(session, settings, identity, principal, assets)
     _organization_history(inventory, principal, assets, sites, rooms, people)
-    incidents = _incidents(session, settings, identity, principal, assets, people, today)
+    incidents = _incidents(session, settings, identity, principal, assets, people)
     _interventions(session, settings, identity, principal, assets, people, incidents, today)
     plans = _maintenance(session, settings, identity, principal, assets, people, today)
     attachments = _attachments(session, settings, identity, principal, assets)
@@ -415,7 +413,6 @@ def _assets(
             "site_id": sites[site].id,
             "location_id": rooms[room].id,
             "status": status,
-            "description": "Activo ficticio de demostración. No corresponde a equipos reales.",
         }
         if person is not None:
             values["responsible_person_id"] = people[person].id
@@ -532,62 +529,53 @@ def _incidents(
     principal: Principal,
     assets: dict[str, dict[str, Any]],
     people: list[Any],
-    today: date,
 ) -> dict[str, str]:
     incidents = InterventionService(session, settings, identity=identity, source="internal")
     opened = incidents.create_incident(
         principal,
         {
             "primaryAssetId": assets["cam-reception"]["id"],
-            "description": "DEMO: imagen intermitente en recepción",
+            "description": "Imagen intermitente en recepción",
             "priority": "high",
             "responsiblePersonId": people[0].id,
-            "openedOn": (today - timedelta(days=1)).isoformat(),
         },
     )
     acknowledged = incidents.create_incident(
         principal,
         {
             "primaryAssetId": assets["hv-south"]["id"],
-            "description": "DEMO: revisar capacidad del hipervisor Sur",
+            "description": "Revisar capacidad del hipervisor Sur",
             "priority": "normal",
             "responsiblePersonId": people[1].id,
-            "openedOn": (today - timedelta(days=2)).isoformat(),
             "affectedAssetIds": [assets["vm-erp"]["id"]],
         },
     )
     incidents.acknowledge_incident(
-        principal, acknowledged.id, note="DEMO: en revisión por el equipo de soporte"
+        principal, acknowledged.id, note="En revisión por el equipo de soporte"
     )
     resolved = incidents.create_incident(
         principal,
         {
             "primaryAssetId": assets["sw-north"]["id"],
-            "description": "DEMO: errores intermitentes en el puerto de agregación",
+            "description": "Errores intermitentes en el puerto de agregación",
             "priority": "high",
             "responsiblePersonId": people[0].id,
-            "openedOn": (today - timedelta(days=6)).isoformat(),
         },
     )
-    incidents.acknowledge_incident(principal, resolved.id, note="DEMO: diagnóstico iniciado")
-    incidents.resolve_incident(
-        principal, resolved.id, note="DEMO: se reemplazó el cable de demostración"
-    )
+    incidents.acknowledge_incident(principal, resolved.id, note="Diagnóstico iniciado")
+    incidents.resolve_incident(principal, resolved.id, note="Se reemplazó el cable de demostración")
     closed = incidents.create_incident(
         principal,
         {
             "primaryAssetId": assets["vm-erp"]["id"],
-            "description": "DEMO: disco virtual lleno en el servidor de aplicaciones",
+            "description": "Disco virtual lleno en el servidor de aplicaciones",
             "priority": "critical",
             "responsiblePersonId": people[2].id,
-            "openedOn": (today - timedelta(days=12)).isoformat(),
         },
     )
-    incidents.acknowledge_incident(
-        principal, closed.id, note="DEMO: ampliación de disco planificada"
-    )
-    incidents.resolve_incident(principal, closed.id, note="DEMO: disco ampliado en el laboratorio")
-    incidents.close_incident(principal, closed.id, note="DEMO: verificado por operaciones")
+    incidents.acknowledge_incident(principal, closed.id, note="Ampliación de disco planificada")
+    incidents.resolve_incident(principal, closed.id, note="Disco ampliado en el laboratorio")
+    incidents.close_incident(principal, closed.id, note="Verificado por operaciones")
     return {
         "open": opened.id,
         "acknowledged": acknowledged.id,
@@ -612,9 +600,9 @@ def _interventions(
         {
             "assetId": assets["cam-reception"]["id"],
             "type": "corrective",
-            "description": "DEMO: revisión de cableado y limpieza de lente",
+            "description": "Revisión de cableado y limpieza de lente",
             "technicianPersonId": people[0].id,
-            "occurredOn": (today - timedelta(days=1)).isoformat(),
+            "occurredOn": today.isoformat(),
             "status": "in_progress",
             "laborCost": "35.50",
             "incidentId": incidents["open"],
@@ -625,7 +613,7 @@ def _interventions(
         {
             "assetId": assets["hv-north"]["id"],
             "type": "preventive",
-            "description": "DEMO: mantenimiento preventivo del hipervisor Norte",
+            "description": "Mantenimiento preventivo del hipervisor Norte",
             "technicianPersonId": people[1].id,
             "occurredOn": (today - timedelta(days=20)).isoformat(),
             "status": "completed",
@@ -674,7 +662,7 @@ def _maintenance(
         principal,
         completed.id,
         completed_on=today - timedelta(days=4),
-        notes="DEMO: mantenimiento preventivo realizado en el laboratorio",
+        notes="Mantenimiento preventivo realizado en el laboratorio",
     )
     postponed = maintenance.create_plan(
         principal,
@@ -688,7 +676,7 @@ def _maintenance(
         principal,
         postponed.id,
         due_on=today + timedelta(days=25),
-        notes="DEMO: reprogramado por la ventana de cambios ficticia",
+        notes="Reprogramado por la ventana de cambios ficticia",
     )
     return [overdue.id, upcoming.id, completed.id, postponed.id]
 
@@ -788,7 +776,6 @@ def _warranties(
                 "purchaseDate": (today - timedelta(days=purchased_days_ago)).isoformat(),
                 "durationMonths": months,
                 "status": "active",
-                "notes": "Garantía ficticia de demostración, sin contrato real.",
             },
         )
     if attachments["receipt"]:
@@ -801,7 +788,6 @@ def _warranties(
                 "durationMonths": 36,
                 "status": "active",
                 "receiptId": attachments["receipt"],
-                "notes": "Garantía ficticia con recibo local de demostración.",
             },
         )
     warranties.put(
@@ -810,7 +796,6 @@ def _warranties(
         {
             "supplier": SUPPLIER,
             "status": "unknown",
-            "notes": "Sin fecha de compra conocida en la demostración ficticia.",
         },
     )
     return 5
@@ -873,7 +858,7 @@ def _monitoring(
     alerts = monitoring.list_alerts(principal, limit=100)["items"]
     for alert in alerts:
         if alert["alertName"] == "DemoHighCpuUsage":
-            monitoring.acknowledge(principal, alert["id"], "DEMO: revisado por operaciones")
+            monitoring.acknowledge(principal, alert["id"], "Revisado por operaciones")
             session.commit()
     monitoring.ingest_alertmanager(
         {

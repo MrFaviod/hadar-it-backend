@@ -1034,3 +1034,42 @@ def test_m3_normalized_asset_candidate_is_persisted_with_null_inheritance(harnes
         assert "metrics" not in cleared["config"]["overridden"]
         assert "thresholds" not in cleared["config"]["overridden"]
         assert "target" not in cleared["config"]["overridden"]
+
+
+def test_alert_notification_titles_name_the_asset_and_never_the_uuid(
+    harness: MonitoringHarness,
+) -> None:
+    named = harness.add_asset("Core switch", category="switches", ip="10.0.0.1")
+    unnamed = harness.add_asset("", category="switches", ip="10.0.0.2")
+    with harness.catalog.session() as session:
+        service = harness.service(session)
+        assert (
+            service.ingest_alertmanager(
+                am_payload(named, alert_name="SnmpDown", fingerprint="fp-named")
+            )["created"]
+            == 1
+        )
+        assert (
+            service.ingest_alertmanager(
+                am_payload(unnamed, alert_name="SnmpDown", fingerprint="fp-unnamed")
+            )["created"]
+            == 1
+        )
+
+    def call_for(asset_id: str) -> dict[str, Any]:
+        return next(call for call in harness.notifier_calls if call["asset_id"] == asset_id)
+
+    named_call = call_for(named)
+    assert named_call["title"] == "SnmpDown — Core switch"
+    assert named_call["message"]["title"] == {
+        "key": "api.monitoring.alert.title",
+        "params": {"alert": "SnmpDown", "asset": "Core switch"},
+    }
+
+    unnamed_call = call_for(unnamed)
+    assert unnamed not in unnamed_call["title"]
+    assert unnamed_call["title"] == "SnmpDown — Activo sin nombre"
+    assert unnamed_call["message"]["title"] == {
+        "key": "api.monitoring.alert.title_unnamed",
+        "params": {"alert": "SnmpDown"},
+    }

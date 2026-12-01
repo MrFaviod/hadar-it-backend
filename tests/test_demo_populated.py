@@ -166,6 +166,7 @@ def test_incidents_cover_every_documented_state(installation: Installation) -> N
     headers = installation.auth()
     incidents = installation.get("/incidents?limit=100", headers)
     assert incidents["total"] == 4
+    assert all(item["openedOn"] == item["createdAt"][:10] for item in incidents["items"])
     states = sorted(item["status"] for item in incidents["items"])
     assert states == ["closed", "in_progress", "open", "resolved"]
 

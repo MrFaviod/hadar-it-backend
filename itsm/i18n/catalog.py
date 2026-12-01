@@ -21,6 +21,9 @@ CORE_LOCALES: Final[tuple[str, ...]] = ("es", "en")
 
 DEFAULT_LOCALE: Final[str] = "es"
 
+#: The installation default is the language shown; DEFAULT_LOCALE stays the source catalog.
+INSTALLATION_DEFAULT_LOCALE: Final[str] = "en"
+
 
 def installed_locales() -> tuple[str, ...]:
     return CORE_LOCALES

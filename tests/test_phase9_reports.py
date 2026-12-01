@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from itsm.attachments.service import AttachmentService
+from itsm.identity.models import IdentitySecuritySettings
 from itsm.identity.service import IdentityService, PermissionDenied, ValidationFailed
 from itsm.interventions.service import InterventionService
 from itsm.inventory.service import InventoryService
@@ -42,12 +43,23 @@ class RecordingQueue:
 
 @pytest.fixture
 def catalog(settings_factory: Any, tmp_path: Path) -> Catalog:
-    return prepare(
+    catalog = prepare(
         settings_factory,
         attachment_storage_path=tmp_path / "blobs",
         report_base_url="https://itam.example.com",
         report_retention_days=30,
     )
+    # This suite asserts the shipped Spanish labels. Installation defaults now
+    # ship in English, so pin the documented locale for these contracts.
+    with catalog.session() as session:
+        row = session.get(IdentitySecuritySettings, 1)
+        if row is None:
+            row = IdentitySecuritySettings(id=1, default_locale="es")
+            session.add(row)
+        else:
+            row.default_locale = "es"
+        session.commit()
+    return catalog
 
 
 def reports(catalog: Catalog, queue: Any | None = None) -> ReportService:

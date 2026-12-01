@@ -25,6 +25,7 @@ COOKIE_NAME = "itsm_setup_session"
 STATUS_PATH = "/api/setup/v1/status"
 CLAIM_PATH = "/api/setup/v1/claim"
 AI_PATH = "/api/setup/v1/ai"
+MODELS_PATH = "/api/setup/v1/ai/models"
 DEFER_PATH = "/api/setup/v1/ai/defer"
 ASK_PATH = "/api/setup/v1/assistant/ask"
 
@@ -52,6 +53,7 @@ class ProviderFixture:
 
     def __init__(self) -> None:
         self.mode = "tools"
+        self.models = [PROBE_MODEL]
         self.requests: list[tuple[str, str, dict[str, str], bytes]] = []
         self.port = 0
 
@@ -104,7 +106,10 @@ class _ProviderHandler(BaseHTTPRequestHandler):
                 200,
                 {
                     "object": "list",
-                    "data": [{"id": PROBE_MODEL, "object": "model", "owned_by": "fixture"}],
+                    "data": [
+                        {"id": model, "object": "model", "owned_by": "fixture"}
+                        for model in self.fixture.models
+                    ],
                 },
             )
             return
@@ -519,6 +524,54 @@ def test_defer_is_refused_outside_claimed(
         assert refused.status_code == 409
         assert refused.json() == {"error": "state_refused"}
         assert client.get(STATUS_PATH).json()["state"] == "ai_configured"
+
+
+# ---------------------------------------------------------------- discovery
+def test_model_discovery_returns_unique_sorted_ids(
+    store: SetupStore, state_dir: Path, clock: FakeClock, provider: ProviderFixture
+) -> None:
+    provider.models = ["zeta-model", "alpha-model", "beta-model", "alpha-model"]
+    app = build_app(state_dir, clock)
+    with TestClient(app) as client:
+        csrf = claim(client, store)
+        response = post(
+            client, MODELS_PATH, {"base_url": provider.base_url, "api_key": API_KEY}, csrf
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {"models": ["alpha-model", "beta-model", "zeta-model"]}
+        assert API_KEY not in response.text
+        assert client.get(STATUS_PATH).json()["state"] == "claimed"
+    assert public_state(state_dir)["ai"] is None
+    assert "configure-ai" not in journal_actions(state_dir)
+
+
+def test_model_discovery_reports_an_authentication_failure(
+    store: SetupStore, state_dir: Path, clock: FakeClock, provider: ProviderFixture
+) -> None:
+    provider.mode = "deny"
+    app = build_app(state_dir, clock)
+    with TestClient(app) as client:
+        csrf = claim(client, store)
+        response = post(
+            client, MODELS_PATH, {"base_url": provider.base_url, "api_key": API_KEY}, csrf
+        )
+        assert response.status_code == 502, response.text
+        assert response.json() == {"error": "auth_failed"}
+        assert client.get(STATUS_PATH).json()["state"] == "claimed"
+
+
+def test_model_discovery_is_refused_outside_the_ai_states(
+    store: SetupStore, state_dir: Path, clock: FakeClock, provider: ProviderFixture
+) -> None:
+    app = build_app(state_dir, clock)
+    with TestClient(app) as client:
+        csrf = claim(client, store)
+        assert configure(client, provider.base_url, csrf).status_code == 200
+        response = post(
+            client, MODELS_PATH, {"base_url": provider.base_url, "api_key": API_KEY}, csrf
+        )
+        assert response.status_code == 409
+        assert response.json() == {"error": "state_refused"}
 
 
 # ------------------------------------------------------------------ assistant

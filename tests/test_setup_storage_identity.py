@@ -416,6 +416,60 @@ def test_environment_database_wins_and_the_file_is_not_written(
     assert not (tmp_path / "candidate.db").exists()
 
 
+def test_storage_status_reports_the_deployment_database_without_the_url(
+    app, store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    external = "postgresql+psycopg://itsm:secret@postgres:5432/itsm"
+    monkeypatch.setenv("ITSM_DATABASE_URL", external)
+    with TestClient(app) as client:
+        assert client.get(STORAGE_PATH).status_code == 401
+        claim_session(client, store)
+        response = client.get(STORAGE_PATH)
+        assert response.status_code == 200
+        assert response.json() == {"configured": True, "engine": "postgresql"}
+        assert "secret" not in response.text
+        assert "postgres:5432" not in response.text
+
+
+def test_storage_status_is_unconfigured_without_a_deployment_database(app, store) -> None:
+    with TestClient(app) as client:
+        claim_session(client, store)
+        response = client.get(STORAGE_PATH)
+        assert response.status_code == 200
+        assert response.json() == {"configured": False, "engine": None}
+
+
+def test_storage_without_a_url_uses_the_deployment_database(
+    app, store, monkeypatch: pytest.MonkeyPatch, installation_path: Path, tmp_path: Path
+) -> None:
+    external = f"sqlite:///{tmp_path / 'deployment.db'}"
+    monkeypatch.setenv("ITSM_DATABASE_URL", external)
+    with TestClient(app) as client:
+        csrf = claim_session(client, store)
+        post(client, "/api/setup/v1/ai/defer", {}, csrf)
+        check = post(client, CHECK_PATH, {"database_url": ""}, csrf)
+        assert check.status_code == 200, check.text
+        assert check.json()["engine"] == "sqlite"
+        assert check.json()["status"] == "empty"
+        response = post(client, STORAGE_PATH, {}, csrf)
+        assert response.status_code == 200, response.text
+        assert response.json()["state"] == "storage_ready"
+        assert response.json()["storage"]["config_source"] == "external"
+
+    assert not installation_path.exists()
+    assert identity_count(external) == (0, 1)
+
+
+def test_storage_without_a_url_or_a_deployment_database_is_invalid(app, store) -> None:
+    with TestClient(app) as client:
+        csrf = claim_session(client, store)
+        post(client, "/api/setup/v1/ai/defer", {}, csrf)
+        for path in (CHECK_PATH, STORAGE_PATH):
+            response = post(client, path, {}, csrf)
+            assert response.status_code == 422, (path, response.text)
+            assert response.json() == {"error": "invalid_request"}
+
+
 def test_empty_database_url_is_refused(app, store) -> None:
     with TestClient(app) as client:
         csrf = claim_session(client, store)
@@ -637,28 +691,35 @@ def test_two_concurrent_owner_requests_yield_one_success_one_refusal(
             release.wait(10)
 
     owner_service._checkpoint = hold_after_bootstrap
-    responses: list[int] = []
+    first_responses: list[int] = []
 
-    def attempt() -> None:
+    def first_attempt() -> None:
         with TestClient(app) as worker:
-            responses.append(
+            first_responses.append(
                 post(worker, OWNER_PATH, owner_payload(), csrf, cookie=cookie).status_code
             )
 
     try:
-        first = threading.Thread(target=attempt)
+        first = threading.Thread(target=first_attempt)
         first.start()
         assert reached.wait(10), "the first owner request never reached bootstrap"
-        second = threading.Thread(target=attempt)
-        second.start()
-        time.sleep(0.2)
+        # Run the second attempt while the first one is deliberately held. It must
+        # be refused by the live owner-attempt lease, not adopted as a retry.
+        with TestClient(app) as second:
+            second_status = post(
+                second, OWNER_PATH, owner_payload(), csrf, cookie=cookie
+            ).status_code
         release.set()
         first.join(timeout=20)
-        second.join(timeout=20)
     finally:
+        release.set()
         owner_service._checkpoint = None
 
-    assert sorted(responses) == [200, 409], responses
+    assert not first.is_alive(), "the first owner request did not finish"
+    assert sorted([first_responses[0], second_status]) == [200, 409], [
+        first_responses,
+        second_status,
+    ]
     rows = owner_rows(database_url)
     assert len(rows) == 1
 

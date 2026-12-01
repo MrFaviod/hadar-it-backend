@@ -17,7 +17,11 @@ from sqlalchemy.orm import Session
 from itsm.config import Settings
 from itsm.i18n.labels import LabelError, label_view, validate_label
 from itsm.identity.service import Conflict, IdentityService, NotFound, Principal, ValidationFailed
-from itsm.inventory.catalog_defaults import COMMON_KEYS, FIELD_TYPES
+from itsm.inventory.catalog_defaults import (
+    COMMON_KEYS,
+    FIELD_TYPES,
+    default_category_label,
+)
 from itsm.inventory.catalog_models import InventoryCatalogEntry
 
 _KEY = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
@@ -208,6 +212,24 @@ class InventoryCatalog:
                 .order_by(InventoryCatalogEntry.key)
             )
         ]
+
+    def visible_labels(self, kind: str) -> dict[str, str]:
+        """``id -> label`` in the catalog's locale, for projections and reports.
+
+        A report row or summary must read like the interface, so callers that
+        already hold ``assets.view`` get the rendered names without the full
+        configuration payload.
+        """
+        labels: dict[str, str] = {}
+        for raw in self._items(kind):
+            item = self._rendered(raw)
+            key = item.get("id")
+            if key is not None:
+                label = str(item.get("label") or key)
+                if kind == "categories":
+                    label = default_category_label(label, self.label_locale)
+                labels[str(key)] = label
+        return labels
 
     def get(self, principal: Principal) -> dict[str, Any]:
         self.identity.authorize(principal, "assets.view", resource="inventory:config")

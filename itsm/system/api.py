@@ -81,6 +81,15 @@ def create_system_router() -> APIRouter:
     def providers(request: Request, context: AuthDependency) -> dict[str, Any]:
         return _service(request).providers(context.principal)
 
+    @router.get("/providers/models")
+    async def provider_models(
+        provider: Literal["openai", "anthropic"],
+        request: Request,
+        context: AuthDependency,
+    ) -> dict[str, Any]:
+        """Models the provider announces for the selection screen; [] when silent."""
+        return await _service(request).provider_models(context.principal, provider)
+
     @router.put("/providers")
     def set_provider(
         payload: ProviderPayload,

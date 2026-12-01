@@ -36,6 +36,8 @@ from itsm.setup.gate import InstallationGate
 from itsm.setup.schemas import (
     AiConfigureRequest,
     AiConfigureResponse,
+    AiModelsRequest,
+    AiModelsResponse,
     AiReceipt,
     AssistantAnswerResponse,
     AssistantAskRequest,
@@ -53,6 +55,7 @@ from itsm.setup.schemas import (
     StorageApplyResponse,
     StorageCheckRequest,
     StorageProbe,
+    StorageStatusResponse,
     StorageSummary,
     VerificationResponse,
 )
@@ -254,7 +257,7 @@ def _status_reader(request: Request) -> Callable[[], Mapping[str, Any]]:
 
 
 def _resolve_api_key(
-    payload: AiConfigureRequest,
+    payload: AiConfigureRequest | AiModelsRequest,
     request: Request,
     normalized_base_url: str,
 ) -> str:
@@ -289,6 +292,20 @@ def _ai_response(
         discovered_models=discovered_models,
     )
     return JSONResponse(body.model_dump(mode="json"), headers=NO_STORE)
+
+
+def _storage_database_url(payload: StorageCheckRequest) -> str:
+    """The explicit candidate, or the deployment's own ``ITSM_DATABASE_URL``."""
+
+    supplied = ""
+    if payload.database_url is not None:
+        supplied = payload.database_url.get_secret_value().strip()
+    if supplied:
+        return supplied
+    configured = (os.environ.get("ITSM_DATABASE_URL") or "").strip()
+    if not configured:
+        raise ApiError(422, "invalid_request")
+    return configured
 
 
 def create_setup_router() -> APIRouter:
@@ -453,6 +470,29 @@ def create_setup_router() -> APIRouter:
         )
         return _ai_response("ai_configured", stored, probe.discovered_models)
 
+    @router.post("/ai/models")
+    async def list_ai_models(
+        payload: AiModelsRequest,
+        request: Request,
+        session: dict[str, Any] = Depends(require_session_mutation),
+    ) -> JSONResponse:
+        _ = session
+        settings: SetupSettings = request.app.state.setup_settings
+        if get_store(request).public_state()["state"] not in {"claimed", "ai_deferred"}:
+            return _error_response(409, "state_refused")
+        assistant = _assistant()
+        policy = assistant.endpoint_policy(settings)
+        try:
+            normalized = assistant.normalize_endpoint(payload.base_url, policy)
+            api_key = _resolve_api_key(payload, request, normalized)
+            models = await assistant.discover_models(
+                settings=settings, base_url=normalized, api_key=api_key
+            )
+        except assistant.AssistantError as exc:
+            return _error_response(_AI_FAILURE_STATUS.get(exc.code, 502), exc.code)
+        body = AiModelsResponse(models=models)
+        return JSONResponse(body.model_dump(mode="json"), headers=NO_STORE)
+
     @router.post("/ai/defer")
     def defer_ai(
         request: Request,
@@ -498,6 +538,20 @@ def create_setup_router() -> APIRouter:
         )
         return JSONResponse(body.model_dump(mode="json"), headers=NO_STORE)
 
+    @router.get("/storage")
+    def read_storage(
+        session: dict[str, Any] = Depends(current_session),
+    ) -> JSONResponse:
+        _ = session
+        from itsm.setup import storage
+
+        configured = (os.environ.get("ITSM_DATABASE_URL") or "").strip()
+        body = StorageStatusResponse(
+            configured=bool(configured),
+            engine=storage.configured_engine(configured) if configured else None,
+        )
+        return JSONResponse(body.model_dump(mode="json"), headers=NO_STORE)
+
     @router.post("/storage/check")
     def check_storage(
         payload: StorageCheckRequest,
@@ -512,7 +566,7 @@ def create_setup_router() -> APIRouter:
         from itsm.setup import storage
 
         probe = storage.probe_database(
-            payload.database_url.get_secret_value(), release_mode=settings.release_mode
+            _storage_database_url(payload), release_mode=settings.release_mode
         )
         body = StorageProbe(**probe.as_receipt())
         return JSONResponse(body.model_dump(mode="json"), headers=NO_STORE)
@@ -537,7 +591,7 @@ def create_setup_router() -> APIRouter:
             return _error_response(409, "state_refused")
         from itsm.setup import storage
 
-        receipt = storage.apply_storage(store, settings, payload.database_url.get_secret_value())
+        receipt = storage.apply_storage(store, settings, _storage_database_url(payload))
         body = StorageApplyResponse(
             state=store.public_state()["state"], storage=StorageSummary(**dict(receipt))
         )
